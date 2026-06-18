@@ -1,4 +1,4 @@
-﻿using GameServer.Scripts.net;
+using GameServer.Scripts.net;
 using GameServer.Scripts.proto;
 using System;
 using System.Collections.Generic;
@@ -71,8 +71,8 @@ namespace GameServer.Scripts.logic
             int damage = 35;
             targetPlayer.hp -= damage;
 
-            msg.id = player.id;
-            msg.hp = player.hp;
+            msg.id = targetPlayer.id;
+            msg.hp = targetPlayer.hp;
             msg.damage = damage;
             room.BroadCast(msg);
         }

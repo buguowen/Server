@@ -24,6 +24,12 @@ namespace GameServer.Scripts.net
 
         public static void StartLoop(int listenPort)
         {
+            // 强制全局 Newtonsoft.Json 使用 InvariantCulture 以支持跨区域浮点数（包括科学计数法）正确解析
+            Newtonsoft.Json.JsonConvert.DefaultSettings = () => new Newtonsoft.Json.JsonSerializerSettings
+            {
+                Culture = System.Globalization.CultureInfo.InvariantCulture
+            };
+
             listenfd = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             IPAddress iPAddress = IPAddress.Parse("127.0.0.1");
             IPEndPoint iPEndPoint = new IPEndPoint(iPAddress, 8888);
@@ -157,7 +163,8 @@ namespace GameServer.Scripts.net
             }
             if(readBuff.Remain <= 0)
             {
-                Console.WriteLine("[Receive fail] msg length > buff capacity");
+                Console.WriteLine("[Receive fail] msg length > buff capacity, resizing...");
+                readBuff.Resize(readBuff.Capacity * 2);
             }
 
             try
@@ -185,6 +192,10 @@ namespace GameServer.Scripts.net
 
         private static void OnReceiveData(ClientState state)
         {
+            if (state == null || state.socket == null || !state.socket.Connected)
+            {
+                return;
+            }
             ByteArray readBuff = state.readBuff;
             if(readBuff.Length <= 2)
             {
@@ -192,6 +203,12 @@ namespace GameServer.Scripts.net
             }
 
             Int16 bodyLength = (Int16)((readBuff.bytes[readBuff.readIdx + 1] << 8) | readBuff.bytes[readBuff.readIdx]);
+            if (bodyLength <= 0 || bodyLength > 8192)
+            {
+                Console.WriteLine("[OnReceiveData Protocol Error] bodyLength = " + bodyLength + ". Closing connection.");
+                Close(state);
+                return;
+            }
             if(readBuff.Length < bodyLength + 2)
             {
                 return;
@@ -204,11 +221,18 @@ namespace GameServer.Scripts.net
             {
                 Console.WriteLine("[OnReceiveData MsgBase.DecodeName Fail]");
                 Close(state);
+                return;
             }
             readBuff.readIdx += nameCount;
 
             int bodyCount = bodyLength - nameCount;
             MsgBase msgBase = MsgBase.Decode(protoName, readBuff.bytes, readBuff.readIdx, bodyCount);
+            if (msgBase == null)
+            {
+                Console.WriteLine("[OnReceiveData MsgBase.Decode Fail] protoName = " + protoName);
+                Close(state);
+                return;
+            }
             readBuff.readIdx += bodyCount;
             readBuff.CheckAndMoveBytes();
 
